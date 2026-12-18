@@ -23,8 +23,8 @@ import torch
 from scipy.optimize import linprog
 from scipy.sparse import csr_matrix, coo_matrix, hstack, vstack, identity
 
-from RectangularSolver import RectangularSolver
-from RelaxedSuperhedgingSolver import RelaxedSuperhedgingSolver
+from inner_maximization.rectangular_solver import RectangularSolver
+from outer_minimization.relaxed_superhedging_solver import RelaxedSuperhedgingSolver
 
 
 # --------------------------------------------------------------------------
