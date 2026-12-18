@@ -190,14 +190,29 @@ class RectangularSolver():
         With B branches and T intervals, the number of nodes is
         1 + B + B**2 + ... + B**T, so begin with a short time horizon.
         """
-        n_child_nodes = self.discretization["reference_branches"]
+        # reference_branches: one int for every step, or one int per step,
+        # e.g. (3, 2, 2) -> incomplete at the first step, binary afterwards.
+        branches_setting = self.discretization["reference_branches"]
+        n_steps = len(self.trading_times) - 1
+        if isinstance(branches_setting, (list, tuple, np.ndarray)):
+            branches_per_step = list(branches_setting)
+            if len(branches_per_step) < n_steps:
+                raise ValueError(
+                    "reference_branches needs one entry per trading step."
+                )
+            branches_per_step = branches_per_step[:n_steps]
+        else:
+            branches_per_step = [branches_setting] * n_steps
 
-        if (
-            isinstance(n_child_nodes, (bool, np.bool_))
-            or not isinstance(n_child_nodes, (int, np.integer))
-            or n_child_nodes <= 0
-        ):
-            raise ValueError("reference_branches must be a positive integer.")
+        for b in branches_per_step:
+            if (
+                isinstance(b, (bool, np.bool_))
+                or not isinstance(b, (int, np.integer))
+                or b <= 0
+            ):
+                raise ValueError(
+                    "reference_branches must be positive integers."
+                )
 
         rng = np.random.default_rng(self.discretization["seed"])
 
@@ -220,6 +235,7 @@ class RectangularSolver():
 
         for t in range(len(self.trading_times) - 1):
             dt = self.trading_times[t + 1] - self.trading_times[t]
+            n_child_nodes = int(branches_per_step[t])
             next_level = []
 
             for parent_id in current_level:
@@ -245,6 +261,15 @@ class RectangularSolver():
                         self.reference_model.step(starting_states, dt, rng),
                         dtype=float,
                     )
+                    if self.discretization.get("branching", "sample") == "martingale":
+                        # Keep the exact Heston draws, but rescale the stock
+                        # children so their average is s * exp(mu * dt).
+                        # With mu = 0 every node is a martingale, hence
+                        # arbitrage-free; variances are left unchanged.
+                        target = parent["state"][0] * np.exp(
+                            self.reference_model.mu * dt
+                        )
+                        next_states[:, 0] *= target / next_states[:, 0].mean()
 
                 if next_states.shape != (n_child_nodes, 2):
                     raise ValueError(
